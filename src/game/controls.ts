@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { clamp } from './noise';
 import { CollisionWorld } from './collision';
-import { onBridge } from './layout';
-import { SPAWN, gradientAt, heightAt, isStreamBlocked, walkHeightAt } from './terrain';
+import { onBridge, onRiverBridge } from './layout';
+import { SPAWN, gradientAt, heightAt, isStreamBlocked, isRiverBlocked, walkHeightAt } from './terrain';
 
 export const EYE_HEIGHT = 1.68;
 export const PLAYER_RADIUS = 0.36;
@@ -235,20 +235,21 @@ export class FirstPersonControls {
   }
 
   private terrainAllows(fx: number, fz: number, tx: number, tz: number, len: number): boolean {
-    // The stream is off-limits on foot; the bridge deck is the only crossing.
+    // The stream and river are off-limits on foot; bridge decks are the only crossings.
     if (isStreamBlocked(tx, tz)) return false;
+    if (isRiverBlocked(tx, tz)) return false;
     // The deck surface covers half + 0.2; use the same span (plus a hair) so the deck ends are not treated as carved bank.
-    const onDeck = onBridge(tx, tz, -0.25);
+    const onDeck = onBridge(tx, tz, -0.25) || onRiverBridge(tx, tz, -0.25);
     const h1 = walkHeightAt(tx, tz);
     if (!onDeck && h1 < WATER_MIN) return false;
     const h0 = walkHeightAt(fx, fz);
     const climb = h1 - h0;
     // A short step up onto or off the deck is allowed; elsewhere the slope limit applies.
-    const climbLimit = onDeck || onBridge(fx, fz, -0.25) ? 0.3 : CLIMB_LIMIT * len + 0.0035;
+    const climbLimit = onDeck || onBridge(fx, fz, -0.25) || onRiverBridge(fx, fz, -0.25) ? 0.3 : CLIMB_LIMIT * len + 0.0035;
     if (climb > climbLimit) return false;
     if (onDeck) return true;
     // Stepping off the deck onto the bank: the carved bed lies under the deck nearby, so skip the bank slope checks here.
-    if (onBridge(fx, fz, -0.25)) return true;
+    if (onBridge(fx, fz, -0.25) || onRiverBridge(fx, fz, -0.25)) return true;
     const g = gradientAt(fx, fz, 0.85);
     const slope = Math.hypot(g.x, g.z);
     if (slope > 1.3) return false;

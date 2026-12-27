@@ -4,7 +4,7 @@ import type { CollisionWorld } from './collision';
 import { isExcluded, type Exclusion } from './grass';
 import {
   BRIDGE, ROADS, SQUARE_RADIUS, STREAM, VILLAGES, bridgeLocal, distanceToRoads, getBridgeFrame, getRoads, getStreamPath,
-  nearestRoadInfo, nearestVillage, onBridge, streamDistance, type VillageDef,
+  nearestRoadInfo, nearestVillage, onBridge, onRiverBridge, streamDistance, riverDistance, type VillageDef,
 } from './layout';
 import { SPAWN, bridgeDeckAt, heightAt, isStreamBlocked, walkHeightAt } from './terrain';
 import type { QualitySettings } from './quality';
@@ -321,7 +321,7 @@ export class VillageSystem {
             roadOk = false;
             break;
           }
-          if (streamDistance(c.x, c.z) < 4.6) {
+                     if (streamDistance(c.x, c.z) < 4.6 || riverDistance(c.x, c.z) < 5.2) {
             roadOk = false;
             break;
           }
@@ -471,7 +471,7 @@ export class VillageSystem {
           const nz = sm.tx;
           const x = sm.x + nx * side * off + sm.tx * (rng() - 0.5) * 2.4;
           const z = sm.z + nz * side * off + sm.tz * (rng() - 0.5) * 2.4;
-          if (streamDistance(x, z) < 9) continue;
+                     if (streamDistance(x, z) < 9 || riverDistance(x, z) < 10) continue;
           // Keep the first meadow and the start view open, as in Stage 1.
           if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 34) continue;
           if (x > -14 && x < 86 && z > 86 && z < 152) continue;
@@ -946,7 +946,7 @@ export class VillageSystem {
       const info = nearestRoadInfo(x, z, 1);
       if (info.dist < info.half + radius + 0.55) return false;
     }
-    if (streamDistance(x, z) < 4.5) return false;
+         if (streamDistance(x, z) < 4.5 || riverDistance(x, z) < 5.0) return false;
     for (const p of this.propPoints) {
       if (Math.hypot(p.x - x, p.z - z) < p.r + radius + extraMargin) return false;
     }
@@ -1130,7 +1130,7 @@ export class VillageSystem {
         const off = half + 0.62;
         const x = sm.x + nx * side * off;
         const z = sm.z + nz * side * off;
-        if (streamDistance(x, z) < 4.2 || onBridge(x, z, -1.2)) continue;
+                 if (streamDistance(x, z) < 4.2 || riverDistance(x, z) < 4.8 || onBridge(x, z, -1.2) || onRiverBridge(x, z, -1.2)) continue;
         if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 24) continue;
         if (collision_has(this.collision, x, z, 0.36)) continue;
         const info = nearestRoadInfo(x, z, 1);
@@ -1214,7 +1214,7 @@ export class VillageSystem {
             blocked = true;
             break;
           }
-          if (streamDistance(p.x, p.z) < 2.8) {
+          if (streamDistance(p.x, p.z) < 2.8 || riverDistance(p.x, p.z) < 3.2) {
             blocked = true;
             break;
           }
@@ -1309,7 +1309,7 @@ export class VillageSystem {
           const x = sm.x + nx * side * (half + 1.38);
           const z = sm.z + nz * side * (half + 1.38);
           if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 30) ok = false;
-          if (streamDistance(x, z) < 5.2) ok = false;
+          if (streamDistance(x, z) < 5.2 || riverDistance(x, z) < 5.8) ok = false;
           if (heightAt(x, z) < 2.3) ok = false;
           if (collision_has(this.collision, x, z, 0.55)) ok = false;
           if (nearestVillage(x, z).dist < nearestVillage(x, z).def.radius + 8) ok = false;
@@ -1370,7 +1370,7 @@ export class VillageSystem {
         const info = nearestRoadInfo(x, z, 1);
         if (info.dist < info.half + 2.7) continue;
         if (collision_has(this.collision, x, z, 1.5)) continue;
-        if (streamDistance(x, z) < 6) continue;
+        if (streamDistance(x, z) < 6 || riverDistance(x, z) < 6.6) continue;
         let near = false;
         for (const p of this.propPoints) {
           if (Math.hypot(p.x - x, p.z - z) < p.r + 2.0) {

@@ -1,24 +1,34 @@
 import * as THREE from 'three';
 import { FOG_COLOR, FOG_DENSITY, SUN_DIRECTION } from './sky';
+import type { QualityLevel } from './quality';
 
 export interface WaterRig {
   mesh: THREE.Mesh;
   update(time: number): void;
+  setQuality(level: QualityLevel): void;
+}
+
+function segmentsFor(level: QualityLevel): number {
+  if (level === 'low') return 48;
+  if (level === 'medium') return 80;
+  return 128;
 }
 
 /**
- * Stylised sea around the island. The shader reads a terrain height lookup
- * so shallow water, deep water and the foam edge follow the real coast.
+ * Stylised sea around the island plus the stream and river channels. The
+ * shader reads a terrain height lookup so shallow water, deep water and the
+ * foam edge follow the real coast. The surface flows continuously and bright
+ * sun sparkles are left bright enough to bloom.
  */
-export function createWater(heightLookup: THREE.Texture, cloudTexture: THREE.Texture): WaterRig {
+export function createWater(heightLookup: THREE.Texture, cloudTexture: THREE.Texture, level: QualityLevel = 'high'): WaterRig {
   const uniforms = {
     uTime: { value: 0 },
     uHeight: { value: heightLookup },
     uClouds: { value: cloudTexture },
-    uShallow: { value: new THREE.Color('#57c6c2') },
+    uShallow: { value: new THREE.Color('#5bd6cf') },
     uMid: { value: new THREE.Color('#2f92b6') },
-    uDeep: { value: new THREE.Color('#1f5f9d') },
-    uFoam: { value: new THREE.Color('#f2faf4') },
+    uDeep: { value: new THREE.Color('#1a4f8a') },
+    uFoam: { value: new THREE.Color('#f4fbf6') },
     uFogColor: { value: FOG_COLOR.clone() },
     uFogDensity: { value: FOG_DENSITY },
     uSunDir: { value: SUN_DIRECTION.clone() },
@@ -32,9 +42,11 @@ export function createWater(heightLookup: THREE.Texture, cloudTexture: THREE.Tex
     toneMapped: true,
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
+      varying vec2 vUv;
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorld = wp.xyz;
+        vUv = uv;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
@@ -63,29 +75,44 @@ export function createWater(heightLookup: THREE.Texture, cloudTexture: THREE.Tex
         }
         float depth = max(0.0, -landH);
 
-        // Moving soft wave pattern.
-        vec4 w1 = texture2D(uClouds, p * 0.036 + vec2(uTime * 0.0055, uTime * 0.0032));
-        vec4 w2 = texture2D(uClouds, p * 0.085 - vec2(uTime * 0.0085, uTime * 0.0050));
-        float ripple = w1.b * 0.58 + w2.g * 0.42;
+        // Continuously flowing surface: two scrolling wave layers.
+        vec2 flow1 = p * 0.032 + vec2(uTime * 0.012, uTime * 0.007);
+        vec2 flow2 = p * 0.078 - vec2(uTime * 0.018, uTime * 0.011);
+        vec4 n1 = texture2D(uClouds, flow1);
+        vec4 n2 = texture2D(uClouds, flow2);
+        float ripple = n1.b * 0.55 + n2.g * 0.45;
 
-        vec3 col = mix(uShallow, uMid, smoothstep(0.08, 2.1, depth));
-        col = mix(col, uDeep, smoothstep(2.4, 15.0, depth));
-        col *= 0.86 + 0.26 * ripple;
+        // Animated normal from the two layers.
+        vec3 N = normalize(vec3(
+          (n1.r - n1.g) * 0.55 + (n2.r - n2.b) * 0.35,
+          1.0,
+          (n1.a - n1.b) * 0.55 + (n2.g - n2.r) * 0.35
+        ));
 
-        // Small sun sparkles on open water.
-        vec3 n = normalize(vec3((w1.r - w1.g) * 0.35, 1.0, (w2.r - w2.b) * 0.35));
+        vec3 col = mix(uShallow, uMid, smoothstep(0.05, 2.0, depth));
+        col = mix(col, uDeep, smoothstep(2.4, 16.0, depth));
+        col *= 0.82 + 0.28 * ripple;
+
+        // Soft reflection of sky + sun (Fresnel).
         vec3 viewDir = normalize(cameraPosition - vWorld);
-        vec3 refl = reflect(-uSunDir, n);
-        float sparkle = pow(max(dot(refl, viewDir), 0.0), 90.0) * smoothstep(0.25, 2.5, depth);
-        col += vec3(1.0, 0.94, 0.78) * sparkle * 0.85;
+        float fres = pow(1.0 - max(dot(N, viewDir), 0.0), 3.0);
+        col = mix(col, col * 1.15 + vec3(0.18, 0.24, 0.32), fres * 0.35);
 
-        // Foam: a soft band at the waterline plus broken ripples just outside it.
-        float edgeFoam = 1.0 - smoothstep(0.02, 0.62, depth);
-        float broken = smoothstep(0.44, 0.78, ripple + (1.0 - smoothstep(0.0, 1.25, depth)) * 0.2);
-        float foam = clamp(edgeFoam * 0.9 + broken * (1.0 - smoothstep(0.15, 1.1, depth)) * 0.62, 0.0, 1.0);
-        col = mix(col, uFoam, foam * 0.84);
+        // Bright sun sparkles that bloom.
+        vec3 refl = reflect(-uSunDir, N);
+        float spec = pow(max(dot(refl, viewDir), 0.0), 120.0);
+        float spec2 = pow(max(dot(refl, viewDir), 0.0), 40.0);
+        float sparkleMask = smoothstep(0.2, 3.0, depth);
+        col += vec3(1.0, 0.95, 0.8) * (spec * 1.6 + spec2 * 0.35) * sparkleMask;
 
-        float alpha = clamp(mix(0.58, 0.94, smoothstep(0.0, 3.8, depth)) + foam * 0.3, 0.0, 1.0);
+        // Foam: soft band at the waterline plus broken ripples just outside it.
+        float edgeFoam = 1.0 - smoothstep(0.02, 0.7, depth);
+        float broken = smoothstep(0.42, 0.78, ripple + (1.0 - smoothstep(0.0, 1.4, depth)) * 0.22);
+        float foam = clamp(edgeFoam * 0.9 + broken * (1.0 - smoothstep(0.18, 1.2, depth)) * 0.62, 0.0, 1.0);
+        col = mix(col, uFoam, foam * 0.86);
+
+        // See-through shallow edges: lower alpha near shore.
+        float alpha = clamp(mix(0.42, 0.95, smoothstep(0.0, 4.0, depth)) + foam * 0.32, 0.0, 1.0);
 
         // Distance haze to meet the sky at the horizon.
         float dist = length(p - cameraPosition.xz);
@@ -99,7 +126,8 @@ export function createWater(heightLookup: THREE.Texture, cloudTexture: THREE.Tex
     `,
   });
 
-  const geo = new THREE.PlaneGeometry(3600, 3600, 1, 1);
+  let segments = segmentsFor(level);
+  const geo = new THREE.PlaneGeometry(3600, 3600, segments, segments);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'sea';
@@ -111,6 +139,15 @@ export function createWater(heightLookup: THREE.Texture, cloudTexture: THREE.Tex
     mesh,
     update(time) {
       uniforms.uTime.value = time;
+    },
+    setQuality(lv) {
+      const newSeg = segmentsFor(lv);
+      if (newSeg === segments) return;
+      segments = newSeg;
+      const g = new THREE.PlaneGeometry(3600, 3600, segments, segments);
+      g.rotateX(-Math.PI / 2);
+      mesh.geometry.dispose();
+      mesh.geometry = g;
     },
   };
 }

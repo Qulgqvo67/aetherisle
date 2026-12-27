@@ -188,6 +188,7 @@ function setQualityMode(mode: QualityMode): void {
   flowers.setQuality(quality);
   grass.setQuality(quality);
   if (changed) grass.reset();
+  water.setQuality(currentLevel);
   village.update(controls.x, controls.eyeY, controls.z, controls.yaw, true);
   trees.update(camera.position, true);
   flowers.update(camera.position, true);
@@ -323,7 +324,7 @@ let lastTime = performance.now();
 function updateDebugOverlay(): void {
   const info = renderer.info.render;
   debugEl.textContent = [
-    `AETHERISLE  stage 4`,
+    `AETHERISLE  stage 5`,
     `fps ${Math.round(fpsEma)}   quality ${currentLevel}   px ${currentPr.toFixed(2)}`,
     `calls ${info.calls}   tris ${(info.triangles / 1000).toFixed(0)}k`,
     `pos ${controls.x.toFixed(1)}, ${controls.z.toFixed(1)}   eye ${controls.eyeY.toFixed(2)}m`,
@@ -532,7 +533,7 @@ async function boot(): Promise<void> {
   setProgress(0.3, 'Filling the sea');
   await nextFrame();
   const heightLookup = createHeightLookupTexture(224);
-  water = createWater(heightLookup, cloudTexture);
+  water = createWater(heightLookup, cloudTexture, currentLevel);
   scene.add(water.mesh);
 
   collision = new CollisionWorld();

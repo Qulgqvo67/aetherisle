@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, fbm2, gaussian, lerp, ridged2, smoothstep } from './noise';
-import { STREAM, VILLAGES, bridgeLocal, getBridgeFrame, onBridge, streamDistance } from './layout';
+import { STREAM, RIVER, VILLAGES, bridgeLocal, getBridgeFrame, onBridge, riverBridgeLocal, getRiverBridgeFrame, onRiverBridge, streamDistance, riverDistance } from './layout';
 
 // World layout. Everything (terrain mesh, placement, walking) reads the same
 // height function. Chunks are 64 units; the first island is 12 x 12 chunks.
@@ -115,6 +115,11 @@ export function heightAt(x: number, z: number): number {
     const w = 1 - smoothstep(STREAM.half, STREAM.bank, sd);
     h -= STREAM.depth * w;
   }
+  const rd = riverDistance(x, z);
+  if (rd < RIVER.bank) {
+    const w = 1 - smoothstep(RIVER.half, RIVER.bank, rd);
+    h -= RIVER.depth * w;
+  }
   return h;
 }
 
@@ -151,9 +156,33 @@ export function bridgeDeckAt(x: number, z: number): number | null {
   return base + arch;
 }
 
+let riverBridgeDeckCache: { yA: number; yB: number } | null = null;
+function getRiverBridgeDeck(): { yA: number; yB: number } {
+  if (!riverBridgeDeckCache) {
+    const f = getRiverBridgeFrame();
+    const half = f.length / 2;
+    const reach = half + 1.0;
+    const yA = gradedHeight(f.x - f.ax * reach, f.z - f.az * reach) + 0.05;
+    const yB = gradedHeight(f.x + f.ax * reach, f.z + f.az * reach) + 0.05;
+    riverBridgeDeckCache = { yA, yB };
+  }
+  return riverBridgeDeckCache;
+}
+
+export function riverBridgeDeckAt(x: number, z: number): number | null {
+  const f = getRiverBridgeFrame();
+  const { lx, lz } = riverBridgeLocal(x, z);
+  if (Math.abs(lx) > f.length / 2 + 0.2 || Math.abs(lz) > f.width / 2 + 0.05) return null;
+  const { yA, yB } = getRiverBridgeDeck();
+  const t = clamp(lx / (f.length / 2 + 0.2), -1, 1);
+  const base = yA + (yB - yA) * clamp(lx / (2 * (f.length / 2 + 1.0)) + 0.5, 0, 1);
+  const arch = f.rise * (1 - t * t);
+  return base + arch;
+}
+
 /** Walking surface: bridge deck wins over the carved channel beneath it. */
 export function walkHeightAt(x: number, z: number): number {
-  const deck = bridgeDeckAt(x, z);
+  const deck = bridgeDeckAt(x, z) ?? riverBridgeDeckAt(x, z);
   const h = heightAt(x, z);
   return deck !== null && deck > h ? deck : h;
 }
@@ -162,6 +191,11 @@ export function walkHeightAt(x: number, z: number): number {
 export function isStreamBlocked(x: number, z: number): boolean {
   if (streamDistance(x, z) >= STREAM.blockHalf) return false;
   return !onBridge(x, z, 0.12);
+}
+
+export function isRiverBlocked(x: number, z: number): boolean {
+  if (riverDistance(x, z) >= RIVER.blockHalf) return false;
+  return !onRiverBridge(x, z, 0.12);
 }
 
 export interface Gradient {
@@ -280,11 +314,11 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\\nvarying vec3 vTerrainPos;\\nvarying vec2 vSurf;\\nattribute vec2 aSurf;',
+        '#include <common>\nvarying vec3 vTerrainPos;\nvarying vec2 vSurf;\nattribute vec2 aSurf;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\\n\\tvTerrainPos = (modelMatrix * vec4(position, 1.0)).xyz;\\n\\tvSurf = aSurf;',
+        '#include <begin_vertex>\n\tvTerrainPos = (modelMatrix * vec4(position, 1.0)).xyz;\n\tvSurf = aSurf;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(

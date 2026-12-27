@@ -254,6 +254,16 @@ export const STREAM: StreamDef = {
   blockHalf: 2.05,
 };
 
+export const RIVER: StreamDef = {
+  pts: [
+    [-150, 252], [-110, 256], [-70, 262], [-28, 268], [14, 274], [58, 280], [102, 286], [140, 292],
+  ],
+  half: 4.5,
+  bank: 7.8,
+  depth: 1.55,
+  blockHalf: 4.9,
+};
+
 export interface BridgeDef {
   x: number;
   z: number;
@@ -264,6 +274,8 @@ export interface BridgeDef {
 }
 
 export const BRIDGE: BridgeDef = { x: 28.9, z: 186.5, length: 9.4, width: 5.6, rise: 0.34, roadId: 'south-lane' };
+
+export const RIVER_BRIDGE: BridgeDef = { x: 0, z: 274, length: 11.0, width: 6.0, rise: 0.42, roadId: '' };
 
 export interface BridgeFrame {
   x: number;
@@ -342,6 +354,40 @@ export function onBridge(x: number, z: number, margin = 0.35): boolean {
   return Math.abs(lx) <= f.length / 2 - margin && Math.abs(lz) <= f.width / 2 - 0.18;
 }
 
+let riverBridgeFrameCache: BridgeFrame | null = null;
+export function getRiverBridgeFrame(): BridgeFrame {
+  if (riverBridgeFrameCache) return riverBridgeFrameCache;
+  const yaw = Math.PI / 2;
+  riverBridgeFrameCache = {
+    x: RIVER_BRIDGE.x,
+    z: RIVER_BRIDGE.z,
+    yaw,
+    c: Math.cos(yaw),
+    s: Math.sin(yaw),
+    length: RIVER_BRIDGE.length,
+    width: RIVER_BRIDGE.width,
+    rise: RIVER_BRIDGE.rise,
+    ax: Math.cos(yaw),
+    az: -Math.sin(yaw),
+    bx: Math.sin(yaw),
+    bz: Math.cos(yaw),
+  };
+  return riverBridgeFrameCache;
+}
+
+export function riverBridgeLocal(x: number, z: number): { lx: number; lz: number } {
+  const f = getRiverBridgeFrame();
+  const dx = x - f.x;
+  const dz = z - f.z;
+  return { lx: f.c * dx - f.s * dz, lz: f.s * dx + f.c * dz };
+}
+
+export function onRiverBridge(x: number, z: number, margin = 0.35): boolean {
+  const f = getRiverBridgeFrame();
+  const { lx, lz } = riverBridgeLocal(x, z);
+  return Math.abs(lx) <= f.length / 2 - margin && Math.abs(lz) <= f.width / 2 - 0.18;
+}
+
 let streamSamplesCache: { samples: PathSample[]; length: number } | null = null;
 
 export function getStreamPath(): { samples: PathSample[]; length: number } {
@@ -368,6 +414,33 @@ export function streamDistance(x: number, z: number): number {
     if (d2 < best) best = d2;
   }
   return Math.sqrt(best);
+}
+
+/** Distance from a point to the river centre line. */
+export function riverDistance(x: number, z: number): number {
+  if (x < -170 || x > 160 || z < 235 || z > 310) return Infinity;
+  const pts = RIVER.pts;
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][0];
+    const az = pts[i][1];
+    const bx = pts[i + 1][0];
+    const bz = pts[i + 1][1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    let t = ((x - ax) * dx + (z - az) * dz) / len2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d2 = (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
+}
+
+let riverSamplesCache: { samples: PathSample[]; length: number } | null = null;
+export function getRiverPath(): { samples: PathSample[]; length: number } {
+  if (!riverSamplesCache) riverSamplesCache = samplePath(RIVER.pts, 2.2);
+  return riverSamplesCache;
 }
 
 /** Nearest road distance and half-width, used for placements and tests. */
