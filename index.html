@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#18322f" />
+    <meta
+      name="description"
+      content="Aetherisle is a stylized island meadow you can walk through in your browser. Tall grass, wildflowers, sunlit trees, three villages to explore and open sky."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317302b'/%3E%3Cpath d='M6 22c4-9 8-12 10-14 2 2 6 5 10 14-5-3-8-4-10-4s-5 1-10 4z' fill='%23d8e88a'/%3E%3C/svg%3E" />
+    <title>Aetherisle — Stage 4</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="scene" aria-label="Aetherisle, an explorable 3D island meadow"></canvas>
+
+      <div id="input-layer" aria-hidden="true">
+        <div id="joy-base"><div id="joy-knob"></div></div>
+      </div>
+
+      <div id="hint" role="status"></div>
+      <div id="debug" hidden></div>
+
+      <section id="overlay" aria-label="Enter Aetherisle">
+        <div class="overlay-scrim"></div>
+        <div class="overlay-content">
+          <div class="brand"><span class="brand-dot"></span>AETHERISLE <span class="brand-stage">Stage 4</span></div>
+          <h1>A quiet island,<br /><em>alive with wind.</em></h1>
+          <p class="lede">
+            Walk into a sunlit meadow of tall grass, wildflowers and old trees, and follow the winding road to three lived-in villages by the stream. No goal, no map. Just the island.
+          </p>
+
+          <div class="setup-row">
+            <div class="controls-note">
+              <span class="for-touch"><b>Move</b> drag the left side <i></i> <b>Look</b> drag the right side</span>
+              <span class="for-desktop"><b>Walk</b> WASD or arrows <i></i> <b>Look</b> drag the mouse <i></i> <b>Hurry</b> Shift</span>
+            </div>
+            <div class="quality-row" role="group" aria-label="Graphics quality">
+              <button class="quality-chip is-active" data-quality="auto" type="button">Auto</button>
+              <button class="quality-chip" data-quality="low" type="button">Low</button>
+              <button class="quality-chip" data-quality="medium" type="button">Medium</button>
+              <button class="quality-chip" data-quality="high" type="button">High</button>
+            </div>
+          </div>
+
+          <button id="enter" type="button" disabled>
+            <span id="enter-label">Preparing the island</span>
+            <span class="enter-arrow" aria-hidden="true">→</span>
+          </button>
+
+          <div class="load-row">
+            <div class="load-track"><div id="load-fill"></div></div>
+            <span id="load-text">Waking the meadow</span>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
