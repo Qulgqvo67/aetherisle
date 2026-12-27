@@ -1,3 +1,11 @@
 import { chromium } from 'playwright';
-const base = process.env.BASE_URL || 'http://127.0.0.1:3000/';
-console.log('quality check');
+const base = process.env.BASE_URL || 'https://aetherisle-wa6306.freebuff.site/';
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH, args: ['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-webgl'] });
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const page = await ctx.newPage();
+await page.goto(`${base}?quality=high&cb=${Date.now()}`, { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__AETHERISLE__?.ready === true, undefined, { timeout: 180000 });
+const s = await page.evaluate(() => window.__AETHERISLE__.getState());
+console.log(JSON.stringify(s, null, 2));
+console.log('PASS', s.level === 'high' && s.bloom === true && s.grass.budget === 24000);
+await browser.close();
