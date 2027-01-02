@@ -482,7 +482,7 @@ export class LandmarkSystem {
     crystal.scale.set(0.85, 1.25, 0.85);
     group.add(crystal);
     this.collision.addCircle(lm.x, lm.z, 1.35, 'rock', { tag: 'landmark-stone' });
-    this.exclusions.push({ x, lm.x, z: lm.z, r: 2.1 });
+    this.exclusions.push({ x: lm.x, z: lm.z, r: 2.1 });
 
     // A few recumbent stones between the pillars.
     for (let i = 0; i < 4; i++) {
