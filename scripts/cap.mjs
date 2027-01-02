@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+const base='http://127.0.0.1:3000/';
+const browser=await chromium.launch({headless:true,executablePath:'/workspace/homes/7ae2d5e74165abb5c3777a86/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome',args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-webgl']});
+const ctx=await browser.newContext({viewport:{width:1280,height:800}});
+const page=await ctx.newPage();
+await page.goto(`${base}?quality=high&cb=${Date.now()}`,{waitUntil:'domcontentloaded'});
+await page.waitForFunction(()=>window.__AETHERISLE__?.ready===true,{},{timeout:180000});
+const villages=await page.evaluate(()=>window.__AETHERISLE__.getVillages());
+console.log(JSON.stringify(villages,null,2));
+await browser.close();
